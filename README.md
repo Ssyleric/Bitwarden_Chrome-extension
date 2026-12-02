@@ -1,61 +1,61 @@
-# Bitwarden (Snap) + Chrome (SSO/Extension) — Résolution complète
+# Bitwarden (Snap) + Chrome (SSO/Extension): Complete resolution
 
-**Contexte**
-- Navigateur : Google Chrome (profil “Work” supprimé puis recréé).
-- Bitwarden Desktop : paquet **Snap** (`bitwarden 2025.10.0 rev 148`, revert temporaire en **rev 147**).
-- Problèmes rencontrés : crash Bitwarden (Electron/GTK), page blanche sur `https://xxxx.xxxxxx.fr/Home/` (boucle SSO), extension Chrome Bitwarden bloquée (spinner infini).
-
----
-
-## 🔎 Symptômes
-1. **Bitwarden Desktop (snap)** ne s’ouvrait plus, erreurs `gdk-pixbuf` / `MESA-LOADER` / crash GTK.
-2. **xxxx (Chrome/Firefox)** : page blanche, redirection SSO `302` fonctionnelle côté `curl` mais blocage en navigateur.
-3. **Extension Bitwarden Chrome** : pop-up qui charge en boucle.
-4. **Intégration navigateur** refusée par l’app : message « **Browser integration not supported on Linux** » (comportement attendu).
+**Context**
+- Browser: Google Chrome ("Work" profile deleted then recreated).
+- Bitwarden Desktop: **Snap** package (`bitwarden 2025.10.0 rev 148`, temporary revert to **rev 147**).
+- Problems encountered: Bitwarden crash (Electron/GTK), blank page on `https://xxxx.xxxxxx.fr/Home/` (SSO loop), Bitwarden Chrome extension blocked (infinite spinner).
 
 ---
 
-## ✅ TL;DR — Correctifs efficaces
-1. **Bitwarden Desktop (snap)** : purge des caches, lancement avec `--disable-gpu`, et **revert** à la révision précédente si nécessaire.
-2. **xxxx page blanche** : **effacer cookies + storage** pour `xxxx.xxxxxx.fr` et `sso.xxxxxx.fr` (la cause : état SSO/cookies corrompu).
-3. **Extension Bitwarden** : **réinstaller proprement** l’extension + nettoyer ses données locales ; **pas** d’intégration Desktop (Linux non supporté).
-4. **Chrome profil “Work”** : **supprimer le profil** corrompu puis **créer un profil neuf** → tout refonctionne.
+## 🔎 Symptoms
+1. **Bitwarden Desktop (snap)** no longer opened, `gdk-pixbuf` / `MESA-LOADER` errors / GTK crash.
+2. **xxxx (Chrome/Firefox)**: blank page, `302` SSO redirection working on the `curl` side but blocked in the browser.
+3. **Bitwarden Chrome extension**: pop-up loading in a loop.
+4. **Browser integration** refused by the app: message "**Browser integration not supported on Linux**" (expected behavior).
 
 ---
 
-## 🧰 Procédure détaillée (pas à pas)
+## ✅ TL;DR: Effective fixes
+1. **Bitwarden Desktop (snap)**: purge of the caches, launch with `--disable-gpu`, and **revert** to the previous revision if necessary.
+2. **xxxx blank page**: **clear cookies + storage** for `xxxx.xxxxxx.fr` and `sso.xxxxxx.fr` (the cause: corrupted SSO/cookies state).
+3. **Bitwarden extension**: **cleanly reinstall** the extension + clean its local data; **no** Desktop integration (Linux not supported).
+4. **Chrome "Work" profile**: **delete the corrupted profile** then **create a new profile** → everything works again.
 
-### A) Bitwarden Desktop (snap) — réparation
-**1) Vérifier les runtimes Snap et interfaces**
+---
+
+## 🧰 Detailed procedure (step by step)
+
+### A) Bitwarden Desktop (snap): repair
+**1) Check the Snap runtimes and interfaces**
 ```bash
 sudo snap refresh snapd core22
 snap list | egrep 'gtk-common-themes|gnome-42-2204' || true
 sudo snap install gtk-common-themes || true
 
-# Interfaces typiques Bitwarden
+# Typical Bitwarden interfaces
 snap connections bitwarden
 sudo snap connect bitwarden:password-manager-service
 ```
 
-**2) Purger les caches locaux du Snap**
+**2) Purge the local caches of the Snap**
 ```bash
 rm -rf ~/snap/bitwarden/common/.cache/gio-modules \
        ~/snap/bitwarden/common/.cache/gdk-pixbuf-2.0 2>/dev/null || true
 ```
 
-**3) Relancer en contournant l’accélération GPU**
+**3) Relaunch while bypassing the GPU acceleration**
 ```bash
 snap run bitwarden --disable-gpu
 ```
 
-**4) Si encore instable : revenir à la révision précédente**
+**4) If still unstable: go back to the previous revision**
 ```bash
 snap info bitwarden | sed -n '1,140p'   # vérifier les rev
 sudo snap revert bitwarden               # ex : 148 → 147
 snap run bitwarden --disable-gpu
 ```
 
-**5) (Optionnel) Créer un lanceur “no GPU” dans le menu**
+**5) (Optional) Create a "no GPU" launcher in the menu**
 ```bash
 mkdir -p ~/.local/share/applications
 cat > ~/.local/share/applications/bitwarden-no-gpu.desktop <<'EOF'
@@ -74,66 +74,66 @@ update-desktop-database ~/.local/share/applications 2>/dev/null || true
 ```
 
 **Notes**
-- L’avertissement AppArmor/Secret Service disparaît après :  
+- The AppArmor/Secret Service warning disappears after:
   `sudo snap connect bitwarden:password-manager-service`
-- Le message « **Browser integration not supported on Linux** » est **normal** → pas d’intégration Desktop/extension sur Linux.
+- The message "**Browser integration not supported on Linux**" is **normal** → no Desktop/extension integration on Linux.
 
 ---
 
-### B) xxxx (`https://xxxx.xxxxxx.fr/Home/`) — page blanche
-**1) Vérifier la chaîne réseau (fait)**
+### B) xxxx (`https://xxxx.xxxxxx.fr/Home/`): blank page
+**1) Check the network chain (done)**
 ```bash
 getent ahosts xxxx.xxxxxx.fr
 curl -I https://xxxx.xxxxxx.fr/Home/ --max-time 10            # 302 → SSO
 curl -I "https://sso.xxxxxx.fr/cas/login?service=..." --max-time 10  # 200
 ```
 
-**2) Correction côté navigateur (cause : cookies/SSO cassés)**
-- Ouvrir un **onglet privé** : si ça marche → cookies corrompus dans le profil.
-- **Effacer uniquement** les données de site :
-  - `xxxx.xxxxxx.fr` et `sso.xxxxxx.fr` (Chrome : cadenas → Cookies et données → **Effacer**).
-- Autoriser **cookies** et **redirections** pour `*.xxxxxx.fr` et `sso.xxxxxx.fr` :
-  - `chrome://settings/cookies` → “Sites pouvant toujours utiliser des cookies” → ajouter `[*].xxxxxx.fr` et `sso.xxxxxx.fr`.
-- Si boucle persistante : vérifier que des bloqueurs (uBlock/AdGuard/NoScript) ne filtrent pas `*.xxxxxx.fr`.
+**2) Fix on the browser side (cause: broken cookies/SSO)**
+- Open a **private tab**: if it works → corrupted cookies in the profile.
+- **Clear only** the site data:
+  - `xxxx.xxxxxx.fr` and `sso.xxxxxx.fr` (Chrome: padlock → Cookies and site data → **Clear**).
+- Allow **cookies** and **redirections** for `*.xxxxxx.fr` and `sso.xxxxxx.fr`:
+  - `chrome://settings/cookies` → "Sites that can always use cookies" → add `[*].xxxxxx.fr` and `sso.xxxxxx.fr`.
+- If the loop persists: check that no blockers (uBlock/AdGuard/NoScript) filter `*.xxxxxx.fr`.
 
-Résultat : **page OK** après nettoyage ciblé des données de site.
+Result: **page OK** after targeted cleaning of the site data.
 
 ---
 
-### C) Extension Bitwarden (Chrome) — spinner infini
-**1) Redémarrer proprement l’extension**
+### C) Bitwarden extension (Chrome): infinite spinner
+**1) Restart the extension cleanly**
 - `chrome://extensions/?id=nngceckbapebfimnlniiiahkandclblb`
-- Mode développeur ON → **Désactiver** puis **Activer** → **Mettre à jour**
+- Developer mode ON → **Disable** then **Enable** → **Update**
 
-**2) Nettoyer les données Bitwarden (sites)**
-- `chrome://settings/siteData` → rechercher **bitwarden** → **Supprimer** :
+**2) Clean the Bitwarden data (sites)**
+- `chrome://settings/siteData` → search **bitwarden** → **Delete**:
   - `vault.bitwarden.com`, `identity.bitwarden.com`, `api.bitwarden.com`
 
-**3) Réinstaller l’extension (si besoin)**
-- Supprimer l’extension puis `chrome://restart`
-- Réinstaller depuis le **Chrome Web Store** (officiel)
-- Se **connecter** et **déverrouiller** avec **master password**  
-  (biométrie/desktop integration : **non supportée** sous Linux)
+**3) Reinstall the extension (if needed)**
+- Delete the extension then `chrome://restart`
+- Reinstall from the **Chrome Web Store** (official)
+- **Log in** and **unlock** with the **master password**
+  (biometrics/desktop integration: **not supported** under Linux)
 
-**4) (Optionnel) Logs si ça boucle encore**
-- `chrome://extensions/?id=...` → **Inspecter** le **Service worker** → relever la première erreur (CORS/cookies).
+**4) (Optional) Logs if it still loops**
+- `chrome://extensions/?id=...` → **Inspect** the **Service worker** → note the first error (CORS/cookies).
 
 ---
 
-### D) Chrome — Profil “Work” corrompu → recréer
-**Méthode GUI**
-1. `chrome://quit` pour fermer toutes les fenêtres
-2. Écran de choix de profil → **⋮** sur “Work” → **Supprimer**
-3. **Créer** un nouveau profil, définir **par défaut**
+### D) Chrome: corrupted "Work" profile → recreate
+**GUI method**
+1. `chrome://quit` to close all the windows
+2. Profile choice screen → **⋮** on "Work" → **Delete**
+3. **Create** a new profile, set it as **default**
 
-**Méthode CLI (si besoin)**
+**CLI method (if needed)**
 ```bash
-# Lister les profils
+# List the profiles
 sudo apt update -y && sudo apt install -y jq
 jq -r '.profile.info_cache | to_entries[] | "\(.key)\t\(.value.name)"' \
   ~/.config/google-chrome/'Local State'
 
-# Remplacer Profile X par le répertoire du profil "Work" à supprimer
+# Replace Profile X with the directory of the "Work" profile to delete
 PF="Profile 2"
 rm -rf ~/.config/google-chrome/"$PF" ~/.cache/google-chrome/"$PF"
 grep -El "Profile 2|--profile-directory=.*Profile 2" ~/.local/share/applications/*.desktop 2>/dev/null | xargs -r rm -f
@@ -141,25 +141,25 @@ grep -El "Profile 2|--profile-directory=.*Profile 2" ~/.local/share/applications
 
 ---
 
-## 🧪 Vérifications finales
-- Bitwarden Desktop s’ouvre (au besoin via le lanceur **no GPU**).
-- Chrome : `https://xxxx.xxxxxx.fr/Home/` affiche la page après SSO (pas de blanc).
-- Extension Bitwarden : pop-up accessible, login OK, déverrouillage au master password.
-- Snap : `bitwarden:password-manager-service` **connecté**.
+## 🧪 Final checks
+- Bitwarden Desktop opens (through the **no GPU** launcher if needed).
+- Chrome: `https://xxxx.xxxxxx.fr/Home/` shows the page after SSO (no blank).
+- Bitwarden extension: pop-up accessible, login OK, unlocking with the master password.
+- Snap: `bitwarden:password-manager-service` **connected**.
 
 ---
 
-## 📝 Rappels & bonnes pratiques
-- Pour Bitwarden Desktop (Electron) : en cas d’artefacts/plantage, **`--disable-gpu`** est le contournement sûr.
-- Pour le SSO : si une page redevient blanche, tester en **navigation privée**; si OK → **effacer cookies** pour les domaines concernés seulement.
-- Éviter l’intégration Desktop ↔️ Extension sur Linux : non supportée par Bitwarden (comportement attendu).
-- Garder l’heure système synchronisée (NTP) pour éviter des erreurs SSO/TLS.
+## 📝 Reminders & good practices
+- For Bitwarden Desktop (Electron): in case of artifacts/crash, **`--disable-gpu`** is the safe workaround.
+- For the SSO: if a page becomes blank again, test in **private browsing**; if OK → **clear cookies** for the concerned domains only.
+- Avoid the Desktop ↔️ Extension integration on Linux: not supported by Bitwarden (expected behavior).
+- Keep the system time synchronized (NTP) to avoid SSO/TLS errors.
 
 ---
 
-## 📎 Annexe — Commandes utiles (référence)
+## 📎 Appendix: Useful commands (reference)
 ```bash
-# Réseau/SSO
+# Network/SSO
 getent ahosts xxxx.xxxxxx.fr
 curl -I -L https://xxxx.xxxxxx.fr/Home/ --max-time 15
 curl -I "https://sso.xxxxxx.fr/cas/login?service=https%3A%2F%2Fxxxx.xxxxxx.fr%2FHome%2F" --max-time 10
@@ -171,5 +171,5 @@ snap run bitwarden --disable-gpu
 sudo snap connect bitwarden:password-manager-service
 ```
 
-— _Dernière mise à jour : 2025-11-05_
+_Last update: 2025-11-05_
 
